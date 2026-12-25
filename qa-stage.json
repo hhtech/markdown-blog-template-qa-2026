@@ -1,11 +1,11 @@
 {
-  "phase": "publish",
+  "phase": "update",
   "count": 20,
   "syntheticOnly": true,
   "version": "0.10.0",
-  "zip": "qa-publish-site.zip",
-  "sha256": "1a9a833b24dcda1644b7857ce8ab85a0225ff071dc9095c4ad95b06acbfb0a19",
+  "zip": "qa-update-site.zip",
+  "sha256": "fb667f39e1856f7e278ab15af3a5fa7274d46f791eeb733b361ae9a18335d19c",
   "entries": 824,
-  "bytes": 12345386,
-  "uncompressedBytes": 22357681
+  "bytes": 12345190,
+  "uncompressedBytes": 22357597
 }
