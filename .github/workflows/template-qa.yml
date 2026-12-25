@@ -1,0 +1,66 @@
+name: Deploy curated template QA (static artifacts only)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: isolated-template-qa-pages
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d
+      - name: Verify and unpack only locally built, synthetic static artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, zipfile, hashlib, pathlib, stat, re
+          config=json.loads(pathlib.Path('qa-stage.json').read_text())
+          assert config['version']=='0.10.0' and config['syntheticOnly'] is True
+          assert config['phase'] in ['publish','update','withdraw'] and config['count']==20
+          archive=pathlib.Path('qa-site.zip')
+          assert archive.stat().st_size==config['bytes']<=80*1024*1024
+          assert hashlib.sha256(archive.read_bytes()).hexdigest()==config['sha256']
+          out=pathlib.Path('_qa_public');out.mkdir()
+          with zipfile.ZipFile(archive) as z:
+              entries=z.infolist()
+              assert len(entries)==config['entries'] and len(entries)<=5000
+              assert sum(x.file_size for x in entries)<200*1024*1024
+              seen=set()
+              for x in entries:
+                  p=pathlib.PurePosixPath(x.filename)
+                  assert not x.is_dir() and not p.is_absolute() and '..' not in p.parts and '\\' not in x.filename
+                  assert not stat.S_ISLNK(x.external_attr>>16) and x.file_size<30*1024*1024 and x.filename not in seen
+                  assert not any(y=='.git' or y.startswith('.env') or y.endswith(('.pem','.key','.log')) for y in p.parts)
+                  seen.add(x.filename)
+                  b=z.read(x);f=out.joinpath(*p.parts);f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(b)
+              assert z.testzip() is None
+          marker=json.loads((out/'qa-status.json').read_text());assert marker['phase']==config['phase'] and marker['count']==20
+          assert len([p for p in out.iterdir() if p.is_dir()])==20
+          PY
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
+        with:
+          path: _qa_public
+  deploy:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
